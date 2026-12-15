@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Daily sports trivia: name the answer nobody else thinks of. NFL, NBA, MLB, NHL and soccer. Rarer answers run you farther toward the Hall of Fame.">
+<meta property="og:title" content="Long Shot: daily sports trivia">
+<meta property="og:description" content="Name the answer nobody else thinks of. Rarer answers score more.">
+<meta property="og:image" content="https://pjmarsteller.github.io/longshot/thumb.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.png">
+<title>Long Shot</title>
+<meta name="claude:search" content="A daily sports trivia game where the rarest correct answer scores the most. Pick NFL, NBA, MLB, NHL, soccer or a mixed round, name a team or player that fits each question, and watch a pixel-art athlete run farther down a golden-hour road to the Hall of Fame the rarer your answer is. Like a pub quiz crossed with a cozy pixel adventure, with practice rounds and a daily leaderboard.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preload" href="questions.json" as="fetch" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tiny5&family=Silkscreen&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a cozy game, warm and quiet, then loud on a rare answer
+   IDEA a sports career as a road trip at golden hour, a different road per sport (pond to Hockey Hall of Fame, sandlot to Cooperstown): each right answer carries your athlete toward the Hall of Fame
+   PICTURE full-screen painterly pixel world (dithered sky, sun, clouds, hazy hills, town, career stops) that scrolls with the run
+   COLOUR blue-hour navy sky, slate panels, hot pink primary, cyan secondary; tiers slate/cyan/red/purple/yellow
+   TYPE Tiny5 for questions and headings, Silkscreen for tiny labels, Inter for long help text
+   LAYOUT scene fills the screen; question card floats top-centre, answer dock bottom-centre; hub/results are a centred sheet */
+:root{color-scheme:dark;--panel:rgba(20,28,46,.92);--edge:#2e3d5c;--ink:#dfe8f2;--dim:#8a9bb6;--gold:#ff5c8a;--red:#ff5c6e;--blu:#3fe0f0;--grn:#3fe0f0;--pur:#a58bff;--yel:#ffd23f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#121a2e;color:var(--ink);font:16px/1.45 Tiny5,system-ui,sans-serif;overflow:hidden}
+.scene{position:fixed;inset:0}
+.scene canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.px{font-family:Silkscreen,monospace}
+.bar{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) max(3vw,16px,env(safe-area-inset-right,0px)) 0 max(3vw,16px,env(safe-area-inset-left,0px));z-index:3;pointer-events:none}
+.bar>*{pointer-events:auto}
+.logo{margin:0;font:700 20px Tiny5;color:#121a2e;background:var(--gold);padding:2px 8px;line-height:1.2}
+.hud{font-size:12px;color:var(--blu);background:rgba(18,26,46,.85);padding:4px 8px}
+.hud:empty{display:none}
+.bar .sp{flex:1}
+button{font:inherit;cursor:pointer;border:0;border-radius:0;color:inherit}
+.btn{background:#dfe8f2;color:#121a2e;font:700 15px Tiny5;padding:10px 16px;min-height:44px;box-shadow:inset 0 0 0 2px #121a2e,0 3px 0 #4a5a7a;text-transform:uppercase;letter-spacing:.06em}
+.btn.gold{background:var(--gold);color:#121a2e;box-shadow:inset 0 0 0 2px #121a2e,0 3px 0 #a0304f}
+.btn.cyan{background:var(--blu)}
+.btn.ghost{background:var(--panel);color:var(--ink);box-shadow:inset 0 0 0 2px var(--edge)}
+.btn:active{transform:translateY(2px);box-shadow:inset 0 0 0 2px #121a2e}
+.btn:focus-visible,.tile:focus-visible,input:focus-visible,.row.link:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
+#app{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;padding:calc(56px + env(safe-area-inset-top,0px)) max(3vw,16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(3vw,16px,env(safe-area-inset-left,0px));pointer-events:none}
+#app>*{pointer-events:auto}
+.panel{background:var(--panel);box-shadow:inset 0 0 0 2px var(--edge),0 4px 0 rgba(0,0,0,.25);padding:14px 18px;width:min(100%,560px)}
+.qcard{text-align:center}
+.meta{display:flex;justify-content:center;align-items:center;gap:10px;font-size:13px;color:var(--dim)}
+.dots{display:flex;gap:4px}
+.dots i{width:14px;height:12px;display:block;background:#27334d;box-shadow:inset 0 0 0 1px #3a4a6a}
+.dots i.on{background:#dfe8f2}.dots i.done{background:var(--grn)}.dots i.miss{background:var(--red)}
+.q{margin:8px 0 4px;font-size:clamp(24px,3.4vw,32px);line-height:1.15;font-weight:400}
+.hint{margin:0;font:13px Silkscreen,monospace;color:var(--blu);letter-spacing:.08em}
+.timer{height:4px;background:#27334d;margin-top:10px}
+.timer i{display:block;height:100%;background:#dfe8f2;transition:width .25s linear}
+.timer.low i{background:var(--red)}
+.grow{flex:1}
+form{display:flex;gap:8px}
+input{flex:1;font:600 18px Tiny5,sans-serif;padding:10px 12px;background:#101727;color:var(--ink);border:2px solid var(--blu);border-radius:0;min-height:46px}
+input::placeholder{color:#4a5a7a}
+.note{margin:8px 0 0;font:14px Inter,sans-serif;color:var(--dim);min-height:20px}
+.note.bad{color:#f0a08f}
+.rhead{display:flex;justify-content:space-between;align-items:center;margin:-14px -18px 10px;padding:8px 14px;color:#121a2e;font:700 22px Tiny5}
+.rhead b{font-size:28px}
+.why{margin:0 0 8px;font:14px Inter,sans-serif;color:var(--ink)}
+.lbl{font:11px Silkscreen,monospace;color:var(--dim);margin:6px 0 4px}
+.bars{display:grid;grid-template-columns:minmax(0,1fr) 34% 44px;gap:4px 10px;align-items:center;font-size:14px}
+.bars .t{height:6px;background:#27334d}.bars .t i{display:block;height:100%;background:var(--blu)}
+.bars .v{text-align:right;color:var(--dim);font-size:12px}
+.bars .you{color:var(--gold)}
+.sheet{max-height:100%;overflow:auto;width:min(100%,720px)}
+.sheet h2{margin:0;font-size:clamp(24px,4vw,36px);line-height:1.1}
+.sub{margin:4px 0 12px;font:14px Inter,sans-serif;color:var(--dim)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:620px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:#101727;text-align:left;padding:10px;display:grid;grid-template-columns:34px 1fr;gap:2px 10px;align-items:center;box-shadow:inset 0 0 0 2px var(--edge);min-height:70px}
+.tile:hover{box-shadow:inset 0 0 0 2px var(--gold)}
+.tile canvas{grid-row:span 2;width:33px;height:33px;image-rendering:pixelated}
+.tile .nm{font-weight:700;font-size:18px;line-height:1.1}
+.tile .st{font:12px Inter,sans-serif;color:var(--dim)}
+.tile .st b{color:var(--gold)}
+.tiers{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.tier{font-size:13px;padding:2px 8px;background:#101727;white-space:nowrap}
+.small{font:13px Inter,sans-serif;color:var(--dim);margin:10px 0 0}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-end}
+.big{font:700 clamp(44px,8vw,72px)/1 Tiny5;color:var(--gold);margin:0}
+.big span{font-size:.4em;color:var(--dim)}
+.sq{font-size:24px;letter-spacing:3px}
+.cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;margin-top:14px}
+@media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr)}}
+.box{background:#101727;padding:10px 12px;box-shadow:inset 0 0 0 2px var(--edge)}
+.box h3{margin:0 0 6px;font:12px Silkscreen,monospace;color:var(--blu);font-weight:400}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid #223049;font-size:15px}
+.row:first-of-type{border-top:0}
+.row .s{font:13px Inter,sans-serif;color:var(--dim);overflow-wrap:anywhere}
+.row .p{color:var(--gold);white-space:nowrap}
+.row.me{color:var(--gold)}
+.row.link{width:100%;background:none;text-align:left}
+.row.link:hover .s{color:var(--gold)}
+.hist{display:flex;align-items:flex-end;gap:3px;height:90px;border-bottom:2px solid var(--edge)}
+.hist i{flex:1;background:#27334d;display:block}.hist i.me{background:var(--gold)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+textarea{width:100%;height:60px;font:14px Inter,sans-serif;background:#101727;color:var(--ink);border:2px solid var(--edge)}
+.banner{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;z-index:1;width:min(92%,640px)}
+.banner .bn{font:700 clamp(30px,6vw,60px)/1 Tiny5;text-shadow:3px 3px 0 #121a2e}
+.banner .bl{margin-top:6px;font:600 clamp(15px,2vw,19px) Tiny5;color:#fff;text-shadow:2px 2px 0 #121a2e}
+.banner.go{animation:pop .45s steps(5)}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(.5);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+.tag{display:inline-block;font:11px Silkscreen,monospace;color:#121a2e;background:var(--gold);padding:2px 6px;margin-left:6px;vertical-align:middle}
+@media(max-width:600px){.logo{white-space:nowrap;font-size:17px}#hud,#date{display:none}.panel{padding:12px 14px}.rhead{margin:-12px -14px 10px}.q{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.banner.go{animation:none}.btn:active{transform:none}}
+</style>
+</head>
+<body>
+
+<div class="scene" id="scene"><canvas id="cv"></canvas></div>
+<div class="banner" id="banner" hidden></div>
+<header class="bar"><h1 class="logo">Long Shot</h1><span class="hud px" id="hud"></span><span class="sp"></span><span class="hud px" id="date"></span><button class="btn ghost" id="hubBtn" hidden>Hub</button></header>
+<main id="app"></main>
+
+<script>
+{
+// ---------- questions come from questions.json (built from real stats) ----------
+let P=[],BYID={};
+const SPORTS={nfl:{nm:"NFL",c:"#3fae4f"},nba:{nm:"NBA",c:"#e8893a"},mlb:{nm:"MLB",c:"#e8e2cf"},nhl:{nm:"NHL",c:"#5cc8ff"},soc:{nm:"Soccer",c:"#9be564"},mix:{nm:"Mixed",c:"#ffd23f"}};
+const MODES=["nfl","nba","mlb","nhl","soc","mix"];
+const ROUNDS=5,CLOCK=30;
+const SEED=[10,30,60,85];
+const TIERS=[[95,"Unicorn","#ffd23f"],[75,"Long shot","#a58bff"],[45,"Sleeper","#ff5c6e"],[20,"Solid","#3fe0f0"],[1,"Chalk","#8a9bb6"],[0,"Miss","#3a4a6a"]];
+const tierOf=p=>TIERS.find(t=>p>=t[0]);
+
+// ---------- matching ----------
+const norm=s=>String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/&/g," and ").replace(/\bsaint\b/g,"st").replace(/[^a-z0-9 ]/g," ").replace(/\b(the|jr)\b/g," ").replace(/\s+/g," ").trim();
+const IDX={};
+function index(p){
+  if(IDX[p.id])return IDX[p.id];
+  const m=new Map(),amb=new Set(),last={};
+  p.t.forEach((tier,ti)=>tier.forEach(n=>{m.set(norm(n),n);if(p.ppl!==0){const w=norm(n).split(" ");const l=w[w.length-1];(last[l]=last[l]||new Set()).add(n)}}));
+  for(const[l,s] of Object.entries(last)){if(m.has(l))continue;if(s.size===1)m.set(l,[...s][0]);else amb.add(l)}
+  for(const[a,c] of Object.entries(p.al||{})){if(c===null){amb.add(norm(a));m.delete(norm(a))}else m.set(norm(a),c)}
+  const tierBy={};p.t.forEach((t,i)=>t.forEach(n=>tierBy[n]=i));
+  return IDX[p.id]={m,amb,tierBy};
+}
+function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;let r=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let prev=r[0];r[0]=i;for(let j=1;j<=b.length;j++){const t=r[j];r[j]=Math.min(r[j]+1,r[j-1]+1,prev+(a[i-1]===b[j-1]?0:1));prev=t}}return r[b.length]}
+function match(p,raw){
+  const{m,amb}=index(p),n=norm(raw);
+  if(!n)return{none:1};
+  if(m.has(n))return{c:m.get(n)};
+  if(amb.has(n))return{amb:1};
+  let best=null;for(const k of m.keys()){if(k.length>=3&&(" "+n+" ").includes(" "+k+" ")&&(!best||k.length>best.length))best=k}
+  if(best)return{c:m.get(best)};
+  let bd=9,bc=null,tie=false;
+  for(const[k,c] of m){const lim=k.length>=9?2:k.length>=5?1:0;if(!lim)continue;const d=lev(n,k);if(d<=lim){if(d<bd){bd=d;bc=c;tie=false}else if(d===bd&&c!==bc)tie=true}}
+  if(bc&&!tie)return{c:bc};
+  return{none:1};
+}
+
+// ---------- day + prompt picks ----------
+const pad=n=>String(n).padStart(2,"0");
+const now=new Date(),TODAY=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
+function rng(str){let h=2166136261;for(const ch of str){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return()=>{h+=0x6D2B79F5;let t=h;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+// Build a round from a shuffled pool: every question a different stat, at most one "same stat, different team" question
+function pickFrom(pool,mode){const out=[],fam=new Set(),sp={};
+  for(const pass of[0,1])for(const id of pool){if(out.length>=ROUNDS||out.includes(id))continue;const p=BYID[id],f=p.f?(mode==="mix"?"team":p.f):p.id;
+    if(fam.has(f))continue;if(mode==="mix"&&sp[p.sp]&&pass===0)continue;fam.add(f);sp[p.sp]=1;out.push(id)}
+  return out}
+function picks(mode,day){
+  const r=rng(day+"|"+mode),pool=P.filter(p=>mode==="mix"||p.sp===mode).map(p=>p.id);
+  for(let i=pool.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
+  return pickFrom(pool,mode);
+}
+
+// ---------- state ----------
+let S={screen:"hub",mode:null,i:0,phase:"ask",ans:[],clockEnd:0};
+let done={};          // "day|mode" -> [{pid,raw,c}]
+let tally={};         // pid -> {n, c:{canon:count}} from shared plays
+let players={};       // uid -> answers map
+let me=null,db=null,userApi=null,canWrite=false,ownLoaded=false,names={},sharedMine=false;
+try{done=JSON.parse(localStorage.getItem("longshot-done")||"{}")}catch(e){}
+const saveLocal=()=>{try{localStorage.setItem("longshot-done",JSON.stringify(done))}catch(e){}};
+
+function score(pid,c,self){
+  if(!c)return{pts:0,how:"miss"};
+  const p=BYID[pid],seed=SEED[index(p).tierBy[c]]??30,T=tally[pid]||{n:0,c:{}};
+  let others=T.n,cnt=T.c[c]||0;if(self){others-=1;cnt-=1}
+  if(others<3)return{pts:seed,how:"seed"};
+  const share=Math.max(0,cnt)/others;
+  const real=cnt<=0?100:share>=.25?10:share>=.1?30:share>=.04?60:85;
+  const w=Math.min(1,others/15);
+  return{pts:Math.round(w*real+(1-w)*seed),how:"real",share,others};
+}
+function rebuildTally(){
+  tally={};
+  for(const ans of Object.values(players)){
+    const seen={};
+    for(const[k,c] of Object.entries(ans||{})){const pid=k.split("|")[2];if(!c||!BYID[pid]||seen[pid+"|"+c])continue;
+      if(!seen[pid]){(tally[pid]=tally[pid]||{n:0,c:{}}).n++;seen[pid]=1}
+      seen[pid+"|"+c]=1;tally[pid].c[c]=(tally[pid].c[c]||0)+1}
+  }
+}
+
+// ---------- the road: a painterly side-scroller from the backyard to the Hall of Fame ----------
+const cv=document.getElementById("cv"),ctx=cv.getContext("2d"),hudEl=document.getElementById("hud"),banEl=document.getElementById("banner");
+const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
+// sky top, sky low, sun, far hills, near hills, grass, path, light
+const PAL=[["#3b4a6b","#6f7c9e","#ffd0cc","#4f5d7a","#3f5068","#3d5a55","#8a90a6",.25],
+ ["#34436a","#68729c","#ffc2cf","#4a5677","#3a4a62","#39544f","#8489a2",.35],
+ ["#2e3c62","#5f6892","#ffb2c6","#44506e","#35445c","#354f4a","#7e839c",.45],
+ ["#283258","#5a5082","#ff9ab4","#3e4466","#303a54","#304642","#777a94",.6],
+ ["#212a4c","#4a4472","#ff86a6","#363a5a","#2a3048","#2a3c3a","#6c6d86",.8],
+ ["#1a2140","#3b3a64","#e9e6f6","#2d2f50","#232840","#23322f","#60617c",1],
+ ["#141a36","#2f2f5a","#eef0ff","#262848","#1e2238","#1e2b29","#585871",1]];
+const GY=122,X0=60,PXY=2.2,wx=yd=>X0+yd*PXY;
+let W=300,H=170,run={from:0,to:0,t0:0},runSp="nfl",lastT=0;
+const stopAt=yd=>{let s=STOPS[0];for(const st of STOPS)if(yd>=st[0])s=st;return s};
+const nextStop=yd=>STOPS.find(st=>st[0]>yd);
+function size(){const b=cv.getBoundingClientRect();H=170;W=Math.max(200,Math.round(H*b.width/Math.max(1,b.height)));cv.width=W;cv.height=H;skyKey=""}
+function R(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+const hex=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));
+const lerp=(a,b,f)=>{const A=hex(a),B=hex(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*f).toString(16).padStart(2,"0")).join("")};
+function palAt(yd){let i=0;while(i<STOPS.length-1&&yd>=STOPS[i+1][0])i++;const j=Math.min(i+1,STOPS.length-1),f=Math.min(1,Math.max(0,(yd-STOPS[i][0])/((STOPS[j][0]-STOPS[i][0])||1)));
+  return PAL[i].map((c,k)=>typeof c==="number"?c+(PAL[j][k]-c)*f:lerp(c,PAL[j][k],f))}
+// sky is painted once per colour change into an offscreen canvas, dithered between bands
+const sky=document.createElement("canvas"),sctx=sky.getContext("2d");let skyKey="";
+function paintSky(pal){const key=pal[0]+pal[1]+W;if(key===skyKey)return;skyKey=key;sky.width=W;sky.height=GY;
+  const B=14,cols=[...Array(B+1)].map((_,i)=>lerp(pal[0],pal[1],i/B));
+  for(let y=0;y<GY;y++){const f=y/GY*B,b=Math.floor(f),fr=f-b;sctx.fillStyle=cols[b];sctx.fillRect(0,y,W,1);
+    if(fr>.5){sctx.fillStyle=cols[Math.min(B,b+1)];for(let x=(y%2);x<W;x+=2)sctx.fillRect(x,y,1,1)}}}
+const r0=rng("world");
+const CLOUDS=[...Array(16)].map(()=>({x:r0()*900,y:10+r0()*60,s:.35+r0()*.55,blobs:[...Array(5)].map(()=>[r0()*26,r0()*6,5+r0()*6])}));
+const FAR=[...Array(40)].map((_,i)=>[i*46+r0()*20,18+r0()*16,40+r0()*40]),NEAR=[...Array(50)].map((_,i)=>[i*40+r0()*18,8+r0()*10,30+r0()*30]);
+const TOWN=[...Array(60)].map((_,i)=>[i*14+r0()*6,8+r0()*22,6+r0()*6,r0()]);
+const TREES=[...Array(90)].map((_,i)=>[i*22+r0()*12,r0()]),BIRDS=[...Array(5)].map(()=>[r0()*300,20+r0()*30,r0()*6]);
+const STARS=[...Array(90)].map(()=>[r0()*1200,r0()*70,r0()]);
+function blob(cx,cy,r,c){for(let y=-r;y<=r;y++){const w=Math.round(Math.sqrt(r*r-y*y));R(cx-w,cy+y,w*2,1,c)}}
+function cloud(c,x,pal){const top=lerp(pal[1],"#ffffff",.55),shade=lerp(pal[0],pal[1],.5);for(const[bx,by,br] of c.blobs)blob(x+bx*c.s,c.y+by+2,br*c.s,shade);for(const[bx,by,br] of c.blobs)blob(x+bx*c.s,c.y+by,br*c.s-1,top)}
+// ---------- trails: every sport has its own road to its own Hall of Fame ----------
+const TH=[0,60,140,230,320,400,480];
+const TRAILS={
+ mix:{names:["Backyard","High school field","College stadium","Pro arena","Playoffs","Championship parade","Hall of Fame"],marks:["house","fnl","college","arena","bigStadium","parade","hof"]},
+ nfl:{names:["Backyard","Pop Warner field","Friday night lights","College bowl","NFL stadium","Super Bowl","Hall of Fame, Canton"],marks:["house","popwarner","fnl","college","bigStadium","lombardi","canton"]},
+ nba:{names:["Driveway hoop","Playground court","High school gym","College arena","NBA arena","The Finals","Hall of Fame, Springfield"],marks:["driveway","playground","gym","collegeArena","arena","obrien","sphere"]},
+ mlb:{names:["Sandlot","Little League field","High school diamond","Minor league park","Big league ballpark","World Series","Hall of Fame, Cooperstown"],marks:["sandlot","littleLeague","hsDiamond","minorPark","ballpark","wsTrophy","cooperstown"]},
+ nhl:{names:["Frozen pond","Barn rink","Junior rink","College rink","NHL arena","Stanley Cup","Hockey Hall of Fame"],marks:["pond","barn","juniorRink","collegeArena","arena","cup","stoneHall"],snow:1},
+ soc:{names:["Street pitch","Park pitch","Youth academy","Lower-league ground","Top-flight stadium","Cup final","Hall of Fame"],marks:["street","parkPitch","academy","smallGround","bigStadium","silverCup","hof"]}};
+let trail=TRAILS.mix,STOPS=TH.map((y,i)=>[y,trail.names[i]]);
+function setTrail(m){trail=TRAILS[m]||TRAILS.mix;STOPS=TH.map((y,i)=>[y,trail.names[i]])}
+const fence=(x,w,h,c)=>{for(let f=x;f<x+w;f+=5)R(f,GY-h,2,h,c);R(x,GY-h+3,w,1,c)};
+const chain=(x,w,h)=>{R(x,GY-h,w,h,"rgba(150,150,150,.35)");for(let f=x;f<=x+w;f+=8)R(f,GY-h,1,h,"#8a8a8a");R(x,GY-h,w,1,"#9a9a9a")};
+const poles=(x,h,lit)=>{R(x,GY-h,2,h,"#777");R(x-5,GY-h-5,12,5,"#fff4d0");if(lit)for(let r=1;r<5;r++)R(x-6-r*3,GY-h+r*2,14+r*6,1,"rgba(255,240,200,.09)")};
+const hoop=(x,h)=>{R(x,GY-h,2,h,"#6a6a6a");R(x-4,GY-h-9,10,8,"#efe7d4");R(x-2,GY-h-7,6,4,"#c45a4a");R(x-7,GY-h-2,6,1,"#e07a3a");R(x-6,GY-h-1,4,3,"rgba(255,255,255,.6)")};
+const goal=(x,w,h)=>{R(x,GY-h,w,2,"#f5f0e6");R(x,GY-h,2,h,"#f5f0e6");R(x+w-2,GY-h,2,h,"#f5f0e6");for(let y=GY-h+3;y<GY;y+=3)R(x+2,y,w-4,1,"rgba(245,240,230,.35)")};
+const pines=(x,n)=>{for(let i=0;i<n;i++){const px=x+i*11,h=16+(i%3)*5;R(px+4,GY-5,2,5,"#4a3826");for(let s=0;s<h;s+=3)R(px+5-Math.floor((h-s)/3),GY-5-s,1+2*Math.floor((h-s)/3),3,"#3f5f4a");R(px+3,GY-5-h,4,2,"#eef3f5")}};
+const trophyBase=(x)=>{R(x,GY-12,30,12,"#7c7f8f");R(x+3,GY-14,24,2,"#9a9daa")};
+const confetti=(x,t)=>{for(let c=0;c<60;c++){const cx=x-30+((c*37+t/14)%150),cy=GY-100+((c*53+t/9)%90);R(cx,cy,1,2,["#e2725b","#f2c14e","#7fb3d5","#9cc68a","#fff"][c%5])}};
+const columns=(x,w,c1,c2)=>{R(x,GY-6,w,6,"#d6ccb5");R(x+5,GY-11,w-10,5,"#e6dcc5");for(let c=x+10;c<x+w-8;c+=16){R(c,GY-52,7,41,c1);R(c+5,GY-52,2,41,c2)}R(x+3,GY-58,w-6,6,"#e6dcc5")};
+const fireworks=(x,t)=>{if(Math.floor(t/800)%2)for(let f=0;f<14;f++){const a=f*.45;R(x+Math.cos(a)*18,GY-104+Math.sin(a)*12,2,2,["#f2c14e","#e2725b","#7fb3d5"][f%3])}};
+const MK={
+ house(x,t,p,lit){R(x,GY-26,34,26,"#e4d2b0");R(x+34,GY-26,3,26,"#b8a284");R(x-3,GY-33,40,7,"#b5543f");R(x,GY-38,34,5,"#9c4836");R(x+5,GY-14,8,14,"#6b4a30");R(x+19,GY-20,9,7,lit?"#ffd88a":"#9cc3cf");fence(x+42,50,10,"#efe6d2");R(x-26,GY-30,5,30,"#5e4330");blob(x-24,GY-38,11,"#55703f");blob(x-27,GY-44,8,"#6b8a4c")},
+ driveway(x,t,p,lit){MK.house(x,t,p,lit);R(x+40,GY-24,26,24,"#d8c6a4");R(x+42,GY-20,22,20,"#b8a284");hoop(x+70,30)},
+ sandlot(x){R(x-10,GY-2,120,2,"#c9a16b");for(let f=x+40;f<x+110;f+=7)R(f,GY-18,6,18,(f/7|0)%2?"#8a6a48":"#7a5c3c");R(x+40,GY-18,70,2,"#6a4e32");blob(x+10,GY-4,5,"#2b2a33");blob(x+10,GY-4,2,"#5a5a5a");R(x+60,GY-30,4,12,"#5e4330");blob(x+62,GY-36,9,"#55703f")},
+ pond(x,t){R(x-10,GY-3,110,3,"#dfeaf0");for(let i=0;i<90;i+=2)R(x+i,GY-1,2,1,"#bcd7e6");R(x+20,GY-6,50,3,"#cfe4ef");pines(x+80,4);R(x+30,GY-10,1,8,"#5b3a1e");R(x+50,GY-10,1,8,"#5b3a1e");R(x+38,GY-8,6,2,"#c45a4a")},
+ street(x){R(x,GY-34,100,34,"#a5876e");for(let b=GY-32;b<GY;b+=5)for(let c=x+((b/5|0)%2)*4;c<x+100;c+=9)R(c,b,8,4,"#b39279");goal(x+30,26,14);R(x+70,GY-30,14,10,"#6a7a8a")},
+ popwarner(x){goal(x+70,2,1);R(x+80,GY-26,2,26,"#f2c14e");R(x+74,GY-16,14,2,"#f2c14e");R(x+74,GY-28,2,12,"#f2c14e");R(x+86,GY-28,2,12,"#f2c14e");for(let s=0;s<3;s++)R(x+s*5,GY-4-s*4,36-s*10,4+s*4,s%2?"#8f96a3":"#a8afbb")},
+ playground(x,t,p){chain(x,90,22);hoop(x+30,26);hoop(x+70,26);R(x,GY-1,90,1,"#9a8a7a")},
+ littleLeague(x){chain(x,30,24);R(x+40,GY-2,70,2,"#c9a16b");R(x+90,GY-30,2,30,"#666");R(x+84,GY-40,26,12,"#2f3a2f");R(x+88,GY-36,6,4,"#f2c14e");R(x+98,GY-36,6,4,"#f2c14e")},
+ barn(x,t,p,lit){R(x,GY-34,70,34,"#a8423a");R(x-4,GY-40,78,6,"#7a2f2a");R(x+4,GY-46,62,6,"#7a2f2a");R(x+12,GY-52,46,6,"#7a2f2a");R(x+26,GY-26,18,26,"#efe7d4");R(x+28,GY-24,14,24,"#5a2a20");R(x+31,GY-46,8,7,lit?"#ffd88a":"#efe7d4");pines(x+80,3)},
+ parkPitch(x){goal(x+10,30,16);R(x+50,GY-1,60,1,"#e9f2e0");R(x+80,GY-22,4,22,"#5e4330");blob(x+82,GY-30,11,"#55703f")},
+ fnl(x,t,p,lit){for(let s=0;s<6;s++)R(x+s*5,GY-5-s*5,60-s*10,5+s*5,s%2?"#8f96a3":"#a8afbb");poles(x+66,70,lit);R(x+76,GY-58,38,16,"#2f2b2a");R(x+80,GY-54,10,8,"#e2725b");R(x+100,GY-54,10,8,"#f2c14e");R(x+92,GY-42,2,42,"#6a6a6a");poles(x+124,70,lit)},
+ gym(x,t,p,lit){R(x,GY-40,90,40,"#a0583c");R(x,GY-44,90,4,"#7a3f2a");for(let w=x+8;w<x+84;w+=14)R(w,GY-32,9,10,lit?"#ffd88a":"#9cc3cf");R(x+38,GY-16,14,16,"#3a2a20");R(x+30,GY-52,30,8,"#efe7d4");R(x+33,GY-50,24,4,"#c45a4a")},
+ hsDiamond(x,t,p,lit){chain(x,26,26);for(let s=0;s<3;s++)R(x+32+s*4,GY-4-s*4,40-s*8,4+s*4,s%2?"#8f96a3":"#a8afbb");poles(x+90,60,lit)},
+ juniorRink(x,t,p,lit){R(x,GY-30,100,30,"#8a96a8");blob(x+50,GY-30,30,"#9ea9ba");R(x,GY-30,100,30,"#8a96a8");for(let w=x+6;w<x+96;w+=10)R(w,GY-22,6,4,lit?"#ffd88a":"#c9d6e2");R(x+42,GY-14,16,14,"#3a3a4a")},
+ academy(x,t,p,lit){R(x,GY-30,60,30,"#d8d4cc");R(x,GY-34,60,4,"#3f8f6e");for(let w=x+4;w<x+56;w+=8)R(w,GY-24,5,14,lit?"#ffd88a":"#7aa8c0");goal(x+76,26,14)},
+ college(x){R(x,GY-38,100,38,"#9a5a3f");R(x,GY-41,100,3,"#b8704e");for(let a=x+6;a<x+96;a+=11){R(a,GY-28,6,16,"#4a2a1c");R(a,GY-30,6,2,"#b8704e")}for(let q=x+6;q<x+98;q+=14){R(q,GY-52,1,11,"#ddd");R(q+1,GY-52,5,4,(q/14|0)%2?"#f2c14e":"#7fb3d5")}},
+ collegeArena(x,t,p,lit){R(x,GY-34,110,34,"#9a5a3f");blob(x+55,GY-34,40,"#a8664a");R(x,GY-34,110,34,"#9a5a3f");for(let a=x+8;a<x+104;a+=12)R(a,GY-24,6,10,lit?"#ffd88a":"#4a2a1c");R(x+40,GY-48,30,6,"#efe7d4")},
+ minorPark(x,t,p,lit){R(x,GY-26,110,26,"#6f8a5e");R(x,GY-28,110,2,"#f2c14e");poles(x+6,56,lit);poles(x+104,56,lit);R(x+40,GY-46,30,14,"#2f3a2f");R(x+44,GY-42,8,6,"#e2725b")},
+ smallGround(x,t,p,lit){R(x,GY-24,110,24,"#7a3a3a");R(x,GY-30,110,6,"#5a5a6a");for(let s=x;s<x+110;s+=4)R(s,GY-22,2,2,["#e2725b","#efe7d4","#7fb3d5"][(s/4|0)%3]);poles(x-4,58,lit);poles(x+112,58,lit)},
+ arena(x,t,p,lit){R(x,GY-30,120,30,"#56607a");blob(x+60,GY-30,42,"#6a7591");R(x,GY-30,120,30,"#56607a");R(x+18,GY-46,84,4,"#7d88a5");for(let l=x+6;l<x+116;l+=8)R(l,GY-24,5,4,Math.floor(t/400+l)%4?(lit?"#ffd88a":"#3e3a3a"):"#fff3c9");R(x+50,GY-12,20,12,"#2f2b3a")},
+ ballpark(x,t,p,lit){R(x,GY-40,140,40,"#33314f");R(x,GY-14,140,14,"#2f5a3a");R(x,GY-15,140,1,"#f2c14e");for(let l=x+6;l<x+136;l+=6)R(l,GY-34,3,2,"#f2c14e");poles(x-8,90,lit);poles(x+146,90,lit);R(x+50,GY-60,40,16,"#2f2b2a");R(x+54,GY-56,10,8,"#e2725b")},
+ bigStadium(x,t,p,lit){R(x,GY-44,140,44,"#33314f");R(x+6,GY-50,128,6,"#3f3c5e");for(let l=x+6;l<x+136;l+=6)R(l,GY-38,3,2,"#f2c14e");poles(x-8,84,lit);poles(x+146,84,lit);R(x+40,GY-64,60,10,"#c45a4a");R(x+44,GY-62,52,6,"#f2c14e")},
+ parade(x,t){trophyBase(x+28);R(x+38,GY-32,10,18,"#f2c14e");R(x+32,GY-42,22,11,"#f2c14e");confetti(x,t)},
+ lombardi(x,t){trophyBase(x+28);R(x+41,GY-36,4,22,"#d9dde3");R(x+37,GY-48,12,9,"#c9cdd6");R(x+39,GY-47,8,7,"#e6e9ee");confetti(x,t)},
+ obrien(x,t){trophyBase(x+28);R(x+38,GY-26,10,12,"#f2c14e");R(x+40,GY-36,6,10,"#f2c14e");blob(x+43,GY-42,6,"#f2c14e");R(x+40,GY-44,2,2,"#fff3b0");confetti(x,t)},
+ wsTrophy(x,t){trophyBase(x+28);R(x+33,GY-18,20,4,"#f2c14e");for(let f=0;f<6;f++){R(x+33+f*4,GY-38,1,20,"#d9dde3");R(x+33+f*4,GY-38,3,3,["#e2725b","#7fb3d5","#f2c14e"][f%3])}confetti(x,t)},
+ cup(x,t){trophyBase(x+28);for(let s=0;s<5;s++)R(x+34-s+0,GY-16-s*4,18+s*2-s*2,4,s%2?"#c9cdd6":"#e6e9ee");R(x+36,GY-40,14,8,"#e6e9ee");R(x+35,GY-42,16,2,"#c9cdd6");confetti(x,t)},
+ silverCup(x,t){trophyBase(x+28);R(x+38,GY-26,10,12,"#c9cdd6");R(x+34,GY-42,18,16,"#e6e9ee");R(x+30,GY-40,4,8,"#c9cdd6");R(x+52,GY-40,4,8,"#c9cdd6");confetti(x,t)},
+ hof(x,t){columns(x,120,"#efe7d4","#cfc6b2");R(x+14,GY-70,92,12,"#efe7d4");R(x+50,GY-66,20,5,"#f2c14e");fireworks(x+60,t)},
+ canton(x,t){columns(x,120,"#efe7d4","#cfc6b2");R(x+40,GY-74,40,16,"#efe7d4");blob(x+60,GY-78,14,"#e6dcc5");R(x+57,GY-96,6,10,"#e6dcc5");fireworks(x+60,t)},
+ sphere(x,t){R(x,GY-24,70,24,"#d6ccb5");blob(x+92,GY-30,30,"#c9cdd6");blob(x+88,GY-36,18,"#e6e9ee");R(x+62,GY-4,60,4,"#d6ccb5");fireworks(x+60,t)},
+ cooperstown(x,t,p,lit){R(x,GY-48,120,48,"#9a4a34");R(x,GY-52,120,4,"#7a3626");for(let w=x+10;w<x+112;w+=18){R(w,GY-38,10,22,lit?"#ffd88a":"#4a2a1c");blob(w+5,GY-38,5,lit?"#ffd88a":"#4a2a1c")}R(x+48,GY-60,24,8,"#efe7d4");R(x+52,GY-14,16,14,"#3a2a20");fireworks(x+60,t)},
+ stoneHall(x,t,p,lit){R(x,GY-56,120,56,"#a9a49a");R(x,GY-60,120,4,"#8f8a80");for(let c=x+8;c<x+116;c+=14)R(c,GY-50,4,40,"#c4bfb4");R(x+20,GY-72,80,12,"#b8b3a8");blob(x+60,GY-72,16,"#9aa7a0");R(x+50,GY-20,20,20,"#4a4038");fireworks(x+60,t)}};
+function landmark(k,x,t,pal){const f=MK[trail.marks[k]];if(f)f(x,t,pal,pal[7]>.4)}
+
+const LEG=[[3,5,6,10],[2,6,2,12],[0,6,-3,11],[-2,5,-6,8],[0,4,-3,7],[3,3,3,7]],ARM=[[2,3,5,3],[1,4,3,7],[0,5,0,9],[-2,4,-4,7],[-1,4,-3,6],[1,3,4,5]];
+const KIT={nfl:{J:"#c4433f",t:"#f2c14e",p:"#e9e2cf",k:"#c4433f",lp:1,hat:"helmet"},nba:{J:"#4f68d8",t:"#f2f2f2",p:"#4f68d8",k:"#f2f2f2",hat:"band",sk:"#7a4a2e",skd:"#5c3520",hair:"#15100c"},
+ mlb:{J:"#efe9da",t:"#2c4a8a",p:"#efe9da",k:"#2c4a8a",lp:1,hat:"cap"},nhl:{J:"#c43f4f",t:"#f2f2f2",p:"#252a40",k:"#c43f4f",hat:"hhelm"},soc:{J:"#f7d23e",t:"#1f8a4c",p:"#2a4fa8",k:"#f2f2f2",hat:"hair",sk:"#b47a50",skd:"#8f5c39",hair:"#1d140e"}};
+function runner(x,sp,t,moving){
+  const k0=KIT[sp]||KIT.nfl,OUT="#141726",SK=k0.sk||"#e2ad84",SKd=k0.skd||"#b98463",HAIR=k0.hair||"#3a2618",SH="#1b1d28",k=KIT[sp]||KIT.nfl,Jd=lerp(k.J,"#000000",.28),pd=lerp(k.p,"#000000",.25);
+  const F=moving?Math.floor(t/85)%6:-1,g=GY,y=g-(moving&&(F===0||F===3)?0:moving?1:0),cx=x+4,lean=moving?1:0;
+  const hip=[cx,y-12],sh=[cx+lean,y-21],hx=sh[0]+1,hy=sh[1]-5;
+  R(cx-6,g,14,1,"rgba(10,12,30,.35)");
+  const legOf=f=>f<0?null:LEG[f],armOf=f=>f<0?null:ARM[f];
+  const nearL=moving?LEG[F]:[0,6,1,12],farL=moving?LEG[(F+3)%6]:[-1,6,-2,12];
+  const nearA=moving?ARM[(F+3)%6]:[1,5,1,9],farA=moving?ARM[F]:[-1,5,-2,9];
+  for(const pass of[0,1]){
+    const box=(a,b,w,h,c)=>pass?R(a,b,w,h,c):R(a-1,b-1,w+2,h+2,OUT);
+    const seg=(x0,y0,x1,y1,w,c)=>{const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1);for(let i=0;i<=n;i++){const px=Math.round(x0+(x1-x0)*i/n-w/2+.5),py=Math.round(y0+(y1-y0)*i/n-w/2+.5);box(px,py,w,w,c)}};
+    const leg=(L,far)=>{const kx=hip[0]+L[0],ky=hip[1]+L[1],fx=hip[0]+L[2],fy=Math.min(g-1,hip[1]+L[3]);
+      seg(hip[0],hip[1],kx,ky,3,far?pd:k.p);const mx=(kx+fx)/2,my=(ky+fy)/2;
+      seg(kx,ky,mx,my,2,k.lp?(far?pd:k.p):(far?SKd:SK));seg(mx,my,fx,fy-1,2,far?lerp(k.k,"#000000",.25):k.k);
+      box(fx-1,fy-1,4,2,SH);if(sp==="nhl"&&pass)R(fx-2,fy+1,6,1,"#c9d2e0")};
+    const arm=(A,far)=>{const ex=sh[0]+A[0],ey=sh[1]+2+A[1],hx2=sh[0]+A[2],hy2=sh[1]+2+A[3];
+      seg(sh[0],sh[1]+2,ex,ey,2,far?Jd:k.J);seg(ex,ey,hx2,hy2,2,far?SKd:SK);return[hx2,hy2]};
+    leg(farL,1);const fh=arm(farA,1);
+    box(sh[0]-3,sh[1],7,9,k.J);if(pass){R(sh[0]-3,sh[1],7,1,k.t);R(sh[0]-3,sh[1]+7,7,1,k.t);R(sh[0]-1,sh[1]+2,2,3,k.t)}
+    box(hip[0]-3,hip[1]-2,7,3,k.p);
+    leg(nearL,0);
+    // head
+    box(hx-3,hy-3,7,7,SK);
+    if(pass){R(hx+2,hy-1,1,2,OUT);R(hx+3,hy+1,1,1,SKd);R(hx-1,hy,1,2,SKd)}
+    if(k.hat==="helmet"){box(hx-4,hy-5,8,6,k.J);if(pass){R(hx-4,hy-3,8,1,k.t);R(hx+3,hy,1,3,"#c9cdd6");R(hx+4,hy-1,1,4,"#c9cdd6");R(hx+2,hy+1,3,1,"#c9cdd6")}}
+    else if(k.hat==="hhelm"){box(hx-4,hy-5,8,5,"#24262f");if(pass){R(hx-4,hy-1,3,2,"#24262f");R(hx-2,hy-4,3,1,"#4a4e60");R(hx+1,hy-1,4,1,"#9fd8f0")}}
+    else if(k.hat==="cap"){box(hx-3,hy-5,7,3,k.t);box(hx+3,hy-3,3,1,k.t);if(pass)R(hx-3,hy-2,2,2,HAIR)}
+    else{box(hx-3,hy-5,7,3,HAIR);if(pass){R(hx-3,hy-2,2,3,HAIR);if(k.hat==="band")R(hx-3,hy-3,7,1,"#f2f2f2")}}
+    const nh=arm(nearA,0);box(nh[0]-1,nh[1]-1,2,2,SK);
+    // gear
+    if(sp==="nfl"){box(sh[0]+2,sh[1]+3,5,3,"#7a4524");if(pass)R(sh[0]+3,sh[1]+4,3,1,"#f2f2f2")}
+    if(sp==="nba"){const ph=moving?(t/340)%1:((t/600)%1),bh=Math.abs(Math.sin(ph*Math.PI)),bx=cx+8,by=Math.round(g-4-bh*(g-4-(sh[1]+10)));box(bx-2,by-2,4,4,"#e07a3a");if(pass){R(bx-2,by-1,4,1,"#5a2a10");R(bx-1,by-2,1,4,"#5a2a10")}}
+    if(sp==="nhl"){seg(nh[0],nh[1],cx+10,g-2,1,"#8a5a2e");box(cx+9,g-2,5,1,"#222");if(pass)R(cx+15,g-2,3,2,"#111");for(const h of[fh,nh]){box(h[0]-2,h[1]-1,4,3,"#24262f");if(pass)R(h[0]-2,h[1]-1,4,1,k.J)}}
+    if(sp==="soc"){const bx=cx+(moving?10:9),by=g-4;box(bx,by,4,4,"#f2f2f2");if(pass){const r=moving?Math.floor(t/90)%4:0;R(bx+[1,2,2,1][r],by+[1,1,2,2][r],1,1,"#222")}}
+    if(sp==="mlb"){if(moving)box(fh[0]-1,fh[1]-1,3,3,"#8a5a2e");else seg(nh[0],nh[1],nh[0]-5,nh[1]-11,2,"#c8975a")}
+  }
+}
+function curYd(t){if(RM||t-run.t0>=1700)return run.to;const u=(t-run.t0)/1700;return run.from+(run.to-run.from)*(1-Math.pow(1-u,3))}
+function draw(t){lastT=t;
+  const yd=curYd(t),moving=yd!==run.to||S.screen==="hub",x=wx(yd),cam=x-W*.42,pal=palAt(yd);
+  paintSky(pal);ctx.drawImage(sky,0,0);
+  if(pal[7]>.3)for(const[sx,sy,sv] of STARS){const px=((sx-cam*.05)%W+W)%W;if(sv<pal[7])R(px,sy,1,1,Math.floor(t/600+sx)%6?"#f6efdc":"#9d93b8")}
+  const sx=Math.round(W*.68),sy=Math.round(30+pal[7]*10);for(let r=15;r>6;r-=3)blob(sx,sy,r,lerp(pal[1],pal[2],.2+(15-r)/22));blob(sx,sy,6,pal[2]);
+  for(const c of CLOUDS){const px=((c.x-cam*.12-t*.004)%(W+120)+W+120)%(W+120)-60;cloud(c,px,pal)}
+  for(const[bx,by,ph] of BIRDS){const px=((bx+t*.012-cam*.2)%(W+40)+W+40)%(W+40)-20,f=Math.floor(t/250+ph)%2;R(px,by,2,1,"#3b3330");R(px+2,by+f,1,1,"#3b3330");R(px-1,by+f,1,1,"#3b3330")}
+  const far=lerp(pal[3],pal[1],.35),near=pal[4];
+  for(const[hx,hh,hw] of FAR){const px=hx-cam*.18;if(px<-hw*2||px>W+hw)continue;blob(px,GY-hh+hw*.6,Math.round(hw*.7),far)}
+  R(0,GY-14,W,14,far);
+  for(const[tx,th,tw,tv] of TOWN){const px=tx*1.4-cam*.3;if(px<-10||px>W)continue;const c=lerp(near,far,.45);R(px,GY-14-th,tw,th,c);if(pal[7]>.4&&tv>.4)R(px+2,GY-12-th+4,1,1,"#ffd88a")}
+  for(const[hx,hh,hw] of NEAR){const px=hx*1.3-cam*.45;if(px<-hw*2||px>W+hw)continue;blob(px,GY-hh+hw*.5,Math.round(hw*.55),near)}
+  R(0,GY-6,W,6,near);
+  for(const[tx,tv] of TREES){const px=tx*1.6-cam*.7;if(px<-14||px>W)continue;const c=lerp(pal[5],"#2a3020",.35);R(px+4,GY-12,2,12,"#4a3826");blob(px+5,GY-18-tv*6,6+tv*3,c);blob(px+4,GY-20-tv*6,4+tv*2,lerp(pal[5],"#ffffff",.08))}
+  for(let k=0;k<STOPS.length;k++){const lx=wx(STOPS[k][0])-cam+(k===0?24:8);if(lx<-170||lx>W+30)continue;landmark(k,lx,t,pal)}
+  if(trail.snow){for(let f=0;f<70;f++){const fx=((f*53+t*.01*(1+f%3)-cam*.3)%W+W)%W,fy=(f*37+t*.02*(1+f%2))%GY;R(fx,fy,1,1,"rgba(255,255,255,.8)")}}
+  R(0,GY,W,H-GY,trail.snow?lerp(pal[5],"#e6eef2",.75):pal[5]);for(let y=GY+10;y<H;y+=3)for(let gx=(y*7)%9;gx<W;gx+=9)R(gx,y,1,1,lerp(pal[5],"#2a3020",.25));
+  R(0,GY,W,7,pal[6]);R(0,GY+7,W,1,lerp(pal[6],"#2a2420",.3));for(let px=(-cam*1)%6;px<W;px+=6)R(px,GY+3,1,1,lerp(pal[6],"#2a2420",.15));
+  for(let m=0;m<=500;m+=10){const mx=wx(m)-cam;if(mx<-2||mx>W)continue;R(mx,GY+1,1,m%50?2:5,"#f6efdc")}
+  runner(W*.42,runSp,t,moving&&S.screen!=="end");
+  const st=stopAt(yd),nx=nextStop(yd);hudEl.textContent=S.screen==="hub"?"Road to the Hall of Fame":Math.round(yd)+" yd · "+st[1]+(nx?" · "+nx[1]+" in "+Math.ceil(nx[0]-yd):"");
+}
+function loop(t){if(S.screen==="hub")run={from:(t/45)%50,to:(t/45)%50+0.01,t0:t};draw(t);requestAnimationFrame(loop)}
+let banTimer=null;
+function banner(name,col,line){banEl.innerHTML="";const a=document.createElement("div");a.className="bn";a.style.color=col;a.textContent=name;const b=document.createElement("div");b.className="bl";b.textContent=line;banEl.append(a,b);banEl.hidden=false;banEl.classList.remove("go");void banEl.offsetWidth;banEl.classList.add("go");clearTimeout(banTimer);banTimer=setTimeout(()=>banEl.hidden=true,2400)}
+
+// ---------- screens ----------
+const app=document.getElementById("app"),hubBtn=document.getElementById("hubBtn");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isShared=()=>sharedMine;
+function gameScore(list){if(!P.length)return 0;return list.reduce((s,a)=>s+score(a.pid,a.c,isShared()).pts,0)}
+const SQ={Unicorn:"🟨","Long shot":"🟪",Sleeper:"🟥",Solid:"🟦",Chalk:"⬜",Miss:"⬛"};
+const TCOL={Unicorn:"#ffd23f","Long shot":"#a58bff",Sleeper:"#ff5c6e",Solid:"#3fe0f0",Chalk:"#8a9bb6",Miss:"#4a5a7a"};
+const tcol=p=>TCOL[tierOf(p)[1]];
+function hub(){
+  S.screen="hub";setTrail("mix");hubBtn.hidden=true;banEl.hidden=true;runSp="nfl";clearInterval(tick);
+  app.innerHTML=`<div class="panel sheet"><h2>Name the answer nobody else thinks of.</h2><p class="sub">${ROUNDS} questions a day per sport, ${CLOCK} seconds each. Hundreds of right answers per question. Every one moves you down your sport's road to its Hall of Fame; rare ones move you a lot.</p>
+  <div class="tiles">${MODES.map(m=>{const d=done[TODAY+"|"+m];const tot=d?gameScore(d):0;return`<button class="tile" data-m="${m}"><canvas width="11" height="11" data-icon="${m}"></canvas><span class="nm">${SPORTS[m].nm}</span><span class="st">${d?`Done · <b>${tot} yd</b> · ${esc(TRAILS[m].names[TH.filter(y=>tot>=y).length-1])}`:m==="mix"?"All five sports":"5 new questions"}</span></button>`}).join("")}</div>
+  <div class="tiers">${[["Chalk",10],["Solid",30],["Sleeper",60],["Long shot",85],["Unicorn",100]].map(([n,v])=>`<span class="tier" style="color:${TCOL[n]}">${SQ[n]} ${n} ${v}</span>`).join("")}</div>
+  <p class="small">Every sport has its own road, from a backyard, pond or sandlot all the way to its Hall of Fame (480 yd). ${db?"Rarity comes from what other players answered; with too few players it uses built-in estimates.":"Rarity uses built-in estimates here. Shared rarity and the leaderboard need a connection right now; your answers are saved and will count once it is back."}</p></div>`;
+  app.querySelectorAll(".tile").forEach(b=>b.onclick=()=>{if(P.length)return start(b.dataset.m);b.querySelector(".st").textContent="Loading questions...";qReady.then(()=>start(b.dataset.m))});
+  app.querySelectorAll("canvas[data-icon]").forEach(icon);
+}
+function icon(c){const x=c.getContext("2d"),m=c.dataset.icon,F=(a,b,w,h,col)=>{x.fillStyle=col;x.fillRect(a,b,w,h)};
+  if(m==="nfl"){F(2,3,7,5,"#7a4524");F(1,4,9,3,"#7a4524");F(3,5,5,1,"#fff");F(5,4,1,3,"#fff")}
+  else if(m==="nba"){F(2,1,7,9,"#e07a3a");F(1,2,9,7,"#e07a3a");F(5,1,1,9,"#5a2a10");F(1,5,9,1,"#5a2a10")}
+  else if(m==="mlb"){F(2,1,7,9,"#efe7d4");F(1,2,9,7,"#efe7d4");F(3,2,1,7,"#c45a4a");F(7,2,1,7,"#c45a4a")}
+  else if(m==="nhl"){F(1,6,9,3,"#111");F(1,5,9,1,"#444");F(2,2,1,4,"#b8864a");F(2,2,5,1,"#b8864a")}
+  else if(m==="soc"){F(2,1,7,9,"#f5f0e6");F(1,2,9,7,"#f5f0e6");F(4,4,3,3,"#2b2a33");F(1,4,1,2,"#2b2a33");F(9,4,1,2,"#2b2a33");F(5,1,1,1,"#2b2a33")}
+  else{F(3,1,5,5,"#f2c14e");F(1,2,2,2,"#f2c14e");F(8,2,2,2,"#f2c14e");F(5,6,1,2,"#f2c14e");F(3,8,5,2,"#f2c14e")}}
+let paused=null;
+const total=()=>S.ans.reduce((s,a)=>s+a.pts,0);
+function practicePicks(mode){const today=new Set(picks(mode,TODAY)),pool=P.filter(p=>mode==="mix"||p.sp===mode).map(p=>p.id);
+  const sh=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  return pickFrom(sh(pool.filter(id=>!today.has(id))).concat(sh(pool.filter(id=>today.has(id)))),mode)}
+function start(mode,practice){
+  if(!practice&&paused&&paused.mode===mode){S=paused;paused=null;if(S.phase==="reveal"){S.i++;S.clockEnd=0}run={from:total(),to:total(),t0:0};if(S.i>=ROUNDS)return finish();return ask()}
+  const d=done[TODAY+"|"+mode];
+  if(practice){S={screen:"play",mode,practice:true,prompts:practicePicks(mode),i:0,phase:"ask",ans:[],clockEnd:0};run={from:0,to:0,t0:0};return ask()}
+  S={screen:"play",mode,prompts:picks(mode,TODAY),i:0,phase:"ask",ans:[],clockEnd:0};
+  if(d){S.ans=d.map(a=>({...a,pts:score(a.pid,a.c,isShared()).pts}));S.i=ROUNDS;run={from:total(),to:total(),t0:0};return end()}
+  run={from:0,to:0,t0:0};ask();
+}
+function dots(){return`<span class="dots">${S.prompts.map((_,k)=>`<i class="${k<S.ans.length?(S.ans[k].pts?"done":"miss"):k===S.i?"on":""}"></i>`).join("")}</span>`}
+let tick=null;
+function qcard(p){return`<div class="panel qcard"><div class="meta">${dots()}<span>${total()} yd</span></div><div class="meta" style="margin-top:4px"><span class="px">${SPORTS[p.sp].nm} · question ${S.i+1} of ${ROUNDS}</span>${S.practice?'<span class="tag">Practice</span>':""}</div>
+  <h2 class="q">${esc(p.q)}</h2><p class="hint">${esc(p.h)}</p>${S.phase==="ask"?'<div class="timer" id="timer"><i style="width:100%"></i></div>':""}</div>`}
+function ask(){
+  setTrail(S.mode);S.screen="play";S.phase="ask";hubBtn.hidden=false;const p=BYID[S.prompts[S.i]];runSp=p.sp;
+  if(!S.clockEnd)S.clockEnd=Date.now()+CLOCK*1000;
+  app.innerHTML=qcard(p)+`<div class="grow"></div><div class="panel"><form id="f"><input id="answer" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Your answer..." aria-label="Your answer"><button class="btn gold">Submit</button></form><p class="note" id="note">Any right answer counts. The rarer it is, the farther you run.</p></div>`;
+  const inp=document.getElementById("answer"),note=document.getElementById("note");inp.focus({preventScroll:true});
+  document.getElementById("f").onsubmit=e=>{e.preventDefault();const raw=inp.value.trim();if(!raw)return;const r=match(p,raw);
+    if(r.amb){note.textContent="More than one fits. Add a first name.";note.className="note bad";return}
+    if(!r.c){note.textContent=`“${raw}” isn't on our list. Keep trying.`;note.className="note bad";inp.select();return}
+    answer(raw,r.c)};
+  clearInterval(tick);tick=setInterval(()=>{const left=Math.max(0,(S.clockEnd-Date.now())/1000);const tm=document.getElementById("timer");if(tm){tm.firstChild.style.width=(100*left/CLOCK)+"%";tm.classList.toggle("low",left<=5)}if(left<=0){clearInterval(tick);answer("(time ran out)",null)}},250);
+}
+function answer(raw,c){
+  clearInterval(tick);const pid=S.prompts[S.i],p=BYID[pid],sc=score(pid,c,false),before=total();
+  S.ans.push({pid,raw,c,pts:sc.pts});S.phase="reveal";S.clockEnd=0;
+  run={from:before,to:before+sc.pts,t0:lastT};const tr=tierOf(sc.pts),after=before+sc.pts;
+  const passed=STOPS.filter(st=>st[0]>before&&st[0]<=after).pop();
+  if(passed||sc.pts>=60)banner(passed?passed[1]+"!":tr[1]+"!",tcol(sc.pts),`+${sc.pts} yd`);
+  const T=tally[pid];
+  const why=!c?"Time ran out. No gain on this one.":sc.how==="real"?`${Math.round(sc.share*100)}% of ${sc.others} other players gave this answer.`:`Built-in estimate. Not enough players on this question yet.`;
+  let list="";
+  if(T&&T.n>=3){const top=Object.entries(T.c).sort((a,b)=>b[1]-a[1]).slice(0,4);if(c&&!top.some(([n])=>n===c))top.push([c,T.c[c]||0]);
+    list=`<p class="lbl">What other players said</p><div class="bars">${top.map(([n,k])=>`<span class="${n===c?"you":""}">${esc(n)}${n===c?" (you)":""}</span><span class="t"><i style="width:${Math.round(100*k/T.n)}%"></i></span><span class="v">${Math.round(100*k/T.n)}%</span>`).join("")}</div>`}
+  else{const common=p.t[0].filter(n=>n!==c).slice(0,3),rare=p.t.slice().reverse().flat().filter(n=>n!==c).slice(0,3);
+    list=`<p class="lbl">Most people say</p><p class="why">${common.map(esc).join(", ")}</p><p class="lbl">Rare ones</p><p class="why">${rare.map(esc).join(", ")}</p>`}
+  app.innerHTML=qcard(p)+`<div class="grow"></div><div class="panel"><div class="rhead" style="background:${tcol(sc.pts)}"><span>${c?"✓ ":""}${tr[1]}</span><b>+${sc.pts}</b></div>
+  <p class="why"><b>${esc(c||"No answer")}</b>. ${why}</p>${list}
+  <div class="acts"><button class="btn gold" id="next" style="flex:1">${S.i+1<ROUNDS?"Next question":"See results"}</button></div></div>`;
+  const nx=document.getElementById("next");nx.focus({preventScroll:true});nx.onclick=()=>{S.i++;if(S.i<ROUNDS)ask();else finish()};
+}
+function finish(){if(!S.practice){done[TODAY+"|"+S.mode]=S.ans.map(({pid,raw,c})=>({pid,raw,c}));saveLocal();pushMine()}end()}
+function todays(mode){const rows=[];for(const[uid,ans] of Object.entries(players)){let s=0,n=0;for(const[k,c] of Object.entries(ans||{})){const[d,m,pid]=k.split("|");if(d===TODAY&&m===mode&&BYID[pid]){n++;s+=score(pid,c,true).pts}}if(n>=ROUNDS)rows.push({uid,s})}return rows.sort((a,b)=>b.s-a.s)}
+function shareText(){const d=new Date();return`Long Shot · ${SPORTS[S.mode].nm}${S.practice?" practice":""} · ${d.toLocaleDateString(undefined,{month:"short",day:"numeric"})}\n${S.ans.map(a=>SQ[tierOf(a.pts)[1]]).join("")} ${total()} yd · ${stopAt(total())[1]}`}
+function end(){
+  setTrail(S.mode);S.screen="end";hubBtn.hidden=false;banEl.hidden=true;clearInterval(tick);const tot=total(),st=stopAt(tot);runSp=BYID[S.prompts[ROUNDS-1]].sp;
+  const rows=db&&!S.practice?todays(S.mode):[],n=rows.length,below=rows.filter(r=>r.s<tot).length;
+  const bins=Array(10).fill(0);rows.forEach(r=>bins[Math.min(9,Math.floor(r.s/50))]++);const mx=Math.max(1,...bins),mine=Math.min(9,Math.floor(tot/50));
+  app.innerHTML=`<div class="panel sheet"><div class="top"><div><p class="sub" style="margin:0">${S.practice?"Practice run · reached":"Today's run · reached"}</p><h2>${esc(st[1])}</h2><p class="big">${tot}<span> yd</span></p></div>
+  <div><div class="sq">${S.ans.map(a=>SQ[tierOf(a.pts)[1]]).join("")}</div><div class="acts" style="margin-top:6px"><button class="btn gold" id="copy">Copy result</button></div></div></div>
+  <textarea id="shareBox" readonly hidden></textarea>
+  <div class="cols"><div class="box"><h3>Your run · tap for every answer</h3>${S.ans.map((a,k)=>{const p=BYID[a.pid],t=tierOf(a.pts);return`<button class="row link" data-k="${k}"><span>${esc(p.q)}<br><span class="s">${esc(a.c||a.raw)} · <span style="color:${tcol(a.pts)}">${t[1]}</span></span></span><span class="p">+${a.pts}</span></button>`}).join("")}</div>
+  <div class="box"><h3>Everyone today</h3>${S.practice?'<p class="small" style="margin:0">Practice runs don\'t count toward the leaderboard.</p>':n>=5?`<div class="hist">${bins.map((b,i)=>`<i style="height:${Math.round(8+92*b/mx)}%" class="${i===mine?"me":""}"></i>`).join("")}</div><p class="small">Better than <b>${Math.round(100*below/n)}%</b> of ${n} players.</p>`:`<p class="small" style="margin:0">${db?"The chart appears once 5 people finish today's run.":"The chart and leaderboard turn on when the game is opened on Claude."}</p>`}
+  ${n?`<h3 style="margin-top:12px">Leaderboard</h3>${rows.slice(0,10).map((r,k)=>`<div class="row${r.uid===me?" me":""}"><span>${k+1}. <span data-uid="${esc(r.uid)}">${r.uid===me?"You":"Player"}</span></span><span class="p">${r.s}</span></div>`).join("")}`:""}</div></div>
+  <div class="acts"><button class="btn gold" id="again">Practice round</button><button class="btn ghost" id="back">Back to hub</button></div><p class="small">${S.practice?"Practice uses random questions and never changes your daily score.":"New daily questions tomorrow. Practice as much as you like meanwhile."}</p></div>`;
+  document.getElementById("back").onclick=hub;document.getElementById("again").onclick=()=>start(S.mode,true);
+  app.querySelectorAll(".row.link").forEach(b=>b.onclick=()=>explore(+b.dataset.k));
+  document.getElementById("copy").onclick=async()=>{const txt=shareText(),btn=document.getElementById("copy");try{await Promise.race([navigator.clipboard.writeText(txt),new Promise((_,no)=>setTimeout(no,1500))]);btn.textContent="Copied"}catch(e){const box=document.getElementById("shareBox");box.value=txt;box.hidden=false;box.select();btn.textContent="Copy the text below"}};
+  fillNames();
+}
+function explore(k){
+  S.screen="explore";const a=S.ans[k],p=BYID[a.pid],T=tally[a.pid]||{n:0,c:{}};
+  const all=p.t.flat().map(n=>({n,pts:score(a.pid,n,false).pts,c:T.c[n]||0})).sort((x,y)=>y.pts-x.pts||x.n.localeCompare(y.n));
+  app.innerHTML=`<div class="panel sheet"><button class="btn ghost" id="bk">Back to results</button><h2 style="margin-top:12px;font-size:clamp(22px,3vw,30px)">${esc(p.q)}</h2>
+  <p class="sub">You said <b>${esc(a.c||a.raw)}</b>. ${all.length} accepted answers${T.n?`, ${T.n} players so far`:""}.</p>
+  <input id="flt" placeholder="Search answers" aria-label="Search answers" style="width:100%;margin-bottom:10px"><div class="box" id="lst"></div></div>`;
+  const lst=document.getElementById("lst"),show=q=>{const f=norm(q);lst.innerHTML=all.filter(x=>!f||norm(x.n).includes(f)).map(x=>`<div class="row${x.n===a.c?" me":""}"><span>${esc(x.n)}${x.n===a.c?" · yours":""}<br><span class="s"><span style="color:${tcol(x.pts)}">${tierOf(x.pts)[1]}</span>${T.n?` · ${x.c} said this`:""}</span></span><span class="p">+${x.pts}</span></div>`).join("")||'<p class="small">No match.</p>'};
+  show("");document.getElementById("flt").oninput=e=>show(e.target.value);document.getElementById("bk").onclick=end;
+}
+async function fillNames(){if(!userApi)return;const els=[...app.querySelectorAll("[data-uid]")].filter(e=>e.dataset.uid!==me);if(!els.length)return;
+  try{const ps=await userApi.profiles(els.map(e=>e.dataset.uid));els.forEach(e=>{e.textContent=(ps[e.dataset.uid]&&ps[e.dataset.uid].name)||"Player"})}catch(e){}}
+hubBtn.onclick=()=>{clearInterval(tick);paused=S.screen==="play"&&!S.practice&&S.i<ROUNDS?{...S}:null;hub()};
+
+// ---------- shared plays (Supabase) ----------
+// Each browser gets a random id. No names, no accounts. Answers go into one public table.
+const SB="https://jjphzkeqxyipgygykere.supabase.co",SBKEY="sb_publishable_ximykmgLv_7geOYMiCwZWw_stW9eCI7";
+async function sb(path,opt={}){const r=await fetch(SB+"/rest/v1/"+path,{...opt,headers:{apikey:SBKEY,"Content-Type":"application/json",...(opt.headers||{})}});
+  if(!r.ok)throw new Error("db "+r.status);const t=await r.text();return t?JSON.parse(t):null}
+let sent={};try{sent=JSON.parse(localStorage.getItem("longshot-sent")||"{}")}catch(e){}
+try{me=localStorage.getItem("longshot-id");if(!me){me=crypto.randomUUID();localStorage.setItem("longshot-id",me)}}catch(e){me=me||crypto.randomUUID()}
+canWrite=true;sharedMine=Object.keys(sent).length>0;
+const near=d=>Math.abs((new Date(d+"T12:00:00")-new Date(TODAY+"T12:00:00"))/864e5)<=1;
+async function pushMine(){
+  const rows=[];for(const[k,list] of Object.entries(done)){if(sent[k])continue;const[d,m]=k.split("|");if(!near(d))continue;
+    list.forEach(a=>rows.push({player:me,day:d,mode:m,pid:a.pid,answer:(a.c||"").slice(0,80)}))}
+  if(!rows.length)return;
+  try{await sb("plays?on_conflict=player,day,mode,pid",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(rows)});
+    for(const r of rows)sent[r.day+"|"+r.mode]=1;try{localStorage.setItem("longshot-sent",JSON.stringify(sent))}catch(e){}
+    sharedMine=true;await refresh()}catch(e){}
+}
+function rebuildTally(){}
+async function refresh(){
+  try{const[t,rows]=await Promise.all([sb("rpc/get_tally",{method:"POST",body:"{}"}),sb("plays?select=player,mode,pid,answer&day=eq."+TODAY+"&limit=50000")]);
+    const nt={};for(const r of t||[]){const T=nt[r.pid]=nt[r.pid]||{n:+r.total,c:{}};T.c[r.answer]=+r.n}
+    const np={};for(const r of rows||[]){(np[r.player]=np[r.player]||{})[TODAY+"|"+r.mode+"|"+r.pid]=r.answer||""}
+    tally=nt;players=np;db=true;ownLoaded=true;
+    if(S.screen==="hub")hub();else if(S.screen==="end")end();
+  }catch(e){}
+}
+async function connect(){await refresh();pushMine();setInterval(()=>{if(S.screen==="hub"||S.screen==="end")refresh()},90000)}
+
+// ---------- boot ----------
+document.getElementById("date").textContent=now.toLocaleDateString(undefined,{month:"short",day:"numeric"});
+function boot(data){
+  if(data&&data.S&&data.S.screen==="play"&&data.S.prompts){S=data.S;run={from:0,to:0,t0:0};setTimeout(()=>{run={from:total(),to:total(),t0:0}});S.clockEnd=0;if(S.phase==="reveal"){S.i++;}if(S.i>=ROUNDS)finish();else ask()}else hub();
+}
+window.claude?.hot?.snapshot?.(()=>({S}));
+size();new ResizeObserver(()=>size()).observe(document.getElementById("scene"));requestAnimationFrame(loop);
+let qOK;const qReady=new Promise(r=>qOK=r);
+const qFetch=fetch("questions.json").then(r=>{if(!r.ok)throw 0;return r.json()});
+const sleepy=window.claude?.hot?.data?.S?.screen==="play";
+if(!sleepy)hub();
+qFetch.then(q=>{P=q;BYID=Object.fromEntries(P.map(p=>[p.id,p]));
+  for(const k of Object.keys(done))if(!Array.isArray(done[k])||done[k].some(a=>!a||!BYID[a.pid]))delete done[k];saveLocal();
+  window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});qOK();connect();
+}).catch(()=>{app.innerHTML='<div class="panel">Couldn\'t load the questions. Reload the page to try again.</div>'});
+}
+</script>
+</body>
+</html>
